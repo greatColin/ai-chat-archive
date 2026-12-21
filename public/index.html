@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI 对话归档 · Token 用量</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="page">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="28" height="28"><rect x="3" y="5" width="20" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 24h9M12 20v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="18" y="11" width="11" height="15" rx="2" fill="var(--accent)" opacity=".9"/></svg>
+        </div>
+        <div>
+          <h1>AI 对话归档 · Token 用量</h1>
+          <p class="subtitle">只统计已结算的模型调用 · 费用按本地价目表估算 · 数据全部留在本机</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button id="btn-refresh" class="btn btn-primary" type="button">刷新数据</button>
+        <button id="btn-rebuild" class="btn" type="button">全量重建</button>
+      </div>
+    </header>
+
+    <section class="card filter-card" aria-label="筛选">
+      <div class="filter-row">
+        <div class="filter-group grow">
+          <span class="filter-label">来源</span>
+          <div id="source-chips" class="chip-group" role="group" aria-label="来源筛选"></div>
+        </div>
+      </div>
+      <div class="filter-row">
+        <div class="filter-group">
+          <span class="filter-label">时间</span>
+          <div class="segmented" id="time-presets" role="radiogroup" aria-label="时间范围">
+            <button type="button" data-preset="today" role="radio">今天</button>
+            <button type="button" data-preset="7d" role="radio">近 7 天</button>
+            <button type="button" data-preset="30d" role="radio">近 30 天</button>
+            <button type="button" data-preset="all" role="radio">全部</button>
+            <button type="button" data-preset="custom" role="radio">自定义</button>
+          </div>
+          <div id="custom-range" class="custom-range" hidden>
+            <input type="date" id="date-from" aria-label="开始日期">
+            <span class="range-sep">至</span>
+            <input type="date" id="date-to" aria-label="结束日期">
+          </div>
+        </div>
+        <div class="filter-group">
+          <span class="filter-label">粒度</span>
+          <div class="segmented" id="granularity" role="radiogroup" aria-label="时间粒度">
+            <button type="button" data-granularity="auto" role="radio">自动</button>
+            <button type="button" data-granularity="hour" role="radio">小时</button>
+            <button type="button" data-granularity="day" role="radio">天</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="stat-grid" id="stat-grid" aria-label="统计卡片">
+      <div class="stat-card"><span class="stat-label">总用量</span><strong class="stat-value" id="stat-tokens">—</strong><span class="stat-note">输入 + 输出 + 缓存</span></div>
+      <div class="stat-card accent-cost"><span class="stat-label">费用</span><strong class="stat-value" id="stat-cost">—</strong><span class="stat-note" id="stat-cost-note">含倍率</span></div>
+      <div class="stat-card"><span class="stat-label">原价</span><strong class="stat-value" id="stat-gross">—</strong><span class="stat-note">未乘倍率</span></div>
+      <div class="stat-card"><span class="stat-label">未缓存输入</span><strong class="stat-value" id="stat-input">—</strong><span class="stat-note">新鲜输入 tokens</span></div>
+      <div class="stat-card"><span class="stat-label">输出</span><strong class="stat-value" id="stat-output">—</strong><span class="stat-note">含 reasoning</span></div>
+      <div class="stat-card"><span class="stat-label">缓存读</span><strong class="stat-value" id="stat-cache-read">—</strong><span class="stat-note">cacheRead</span></div>
+      <div class="stat-card"><span class="stat-label">缓存写</span><strong class="stat-value" id="stat-cache-write">—</strong><span class="stat-note">cacheWrite</span></div>
+      <div class="stat-card"><span class="stat-label">调用次数</span><strong class="stat-value" id="stat-calls">—</strong><span class="stat-note">已结算请求数</span></div>
+      <div class="stat-card"><span class="stat-label">缓存命中率</span><strong class="stat-value" id="stat-hit">—</strong><span class="stat-note">缓存读 ÷ 全部输入</span></div>
+    </section>
+
+    <section class="card chart-card">
+      <div class="card-head">
+        <div>
+          <h2>用量趋势</h2>
+          <p class="card-sub">按时间桶堆叠四类 token</p>
+        </div>
+        <div class="segmented small" id="trend-granularity" role="radiogroup" aria-label="趋势粒度">
+          <button type="button" data-granularity="auto" role="radio">自动</button>
+          <button type="button" data-granularity="hour" role="radio">小时</button>
+          <button type="button" data-granularity="day" role="radio">天</button>
+        </div>
+      </div>
+      <div class="legend">
+        <span class="legend-item"><i style="background:var(--c-input)"></i>未缓存输入</span>
+        <span class="legend-item"><i style="background:var(--c-output)"></i>输出</span>
+        <span class="legend-item"><i style="background:var(--c-cache-read)"></i>缓存读</span>
+        <span class="legend-item"><i style="background:var(--c-cache-write)"></i>缓存写</span>
+      </div>
+      <div id="usage-chart" class="chart-box"></div>
+    </section>
+
+    <section class="card table-card">
+      <div class="card-head">
+        <div>
+          <h2>模型列表</h2>
+          <p class="card-sub">点击行选中模型并查看下方趋势</p>
+        </div>
+        <button id="btn-pricing" class="btn btn-ghost" type="button">编辑价格</button>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table" id="model-table">
+          <thead>
+            <tr>
+              <th>模型</th><th class="num">用量</th><th class="num">费用</th><th class="num">输入</th><th class="num">输出</th><th class="num">缓存读</th><th class="num">缓存写</th><th class="num">调用</th><th class="share-col">占比</th>
+            </tr>
+          </thead>
+          <tbody id="model-tbody"></tbody>
+        </table>
+      </div>
+      <p class="empty" id="model-empty" hidden>当前筛选范围内没有用量记录。</p>
+    </section>
+
+    <section class="card chart-card">
+      <div class="card-head">
+        <div>
+          <h2>模型趋势</h2>
+          <p class="card-sub">所选模型在每个时间桶里的总 token</p>
+        </div>
+        <span class="tag" id="trend-model-tag">未选择模型</span>
+      </div>
+      <div id="model-trend-chart" class="chart-box"></div>
+    </section>
+
+    <section class="card table-card">
+      <div class="card-head">
+        <div>
+          <h2>模型 × 天明细</h2>
+          <p class="card-sub">跟随上方筛选；点击表头排序</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table sortable" id="breakdown-table">
+          <thead>
+            <tr>
+              <th data-sort="date">日期</th>
+              <th data-sort="source">来源</th>
+              <th data-sort="model">模型</th>
+              <th data-sort="calls" class="num">调用</th>
+              <th data-sort="input" class="num">输入</th>
+              <th data-sort="cacheRead" class="num">缓存读</th>
+              <th data-sort="cacheWrite" class="num">缓存写</th>
+              <th data-sort="output" class="num">输出</th>
+              <th data-sort="cost" class="num">费用</th>
+            </tr>
+          </thead>
+          <tbody id="breakdown-tbody"></tbody>
+        </table>
+      </div>
+      <p class="empty" id="breakdown-empty" hidden>没有明细记录。</p>
+    </section>
+
+    <footer class="footer">
+      <span id="footer-updated">尚未加载</span>
+      <span class="dot-sep">·</span>
+      <span id="footer-sync">同步信息加载中…</span>
+      <span class="dot-sep">·</span>
+      <span id="footer-status" class="footer-status"></span>
+    </footer>
+  </div>
+
+  <div class="modal-backdrop" id="pricing-modal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="pricing-title">
+      <div class="modal-head">
+        <div>
+          <h2 id="pricing-title">编辑价格</h2>
+          <p class="card-sub">单位：<span id="pricing-currency">USD</span> / 100 万 tokens；倍率默认 1，用于中转或折扣价</p>
+        </div>
+        <button class="icon-btn" id="pricing-close" type="button" aria-label="关闭">×</button>
+      </div>
+      <div id="pricing-error" class="form-error" hidden></div>
+      <div id="pricing-unpriced" class="unpriced-row"></div>
+      <div class="pricing-table-wrap">
+        <table class="data-table pricing-table">
+          <thead>
+            <tr><th>模型</th><th>输入 in</th><th>输出 out</th><th>缓存读 cacheRead</th><th>缓存写 cacheWrite</th><th>倍率</th><th></th></tr>
+          </thead>
+          <tbody id="pricing-tbody"></tbody>
+        </table>
+      </div>
+      <div class="modal-actions">
+        <button id="pricing-add" class="btn btn-ghost" type="button">+ 添加模型</button>
+        <div class="spacer"></div>
+        <button id="pricing-cancel" class="btn" type="button">取消</button>
+        <button id="pricing-save" class="btn btn-primary" type="button">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="chart-tooltip" class="chart-tooltip" hidden></div>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "ai-chat-archive",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Scan local AI agent session files, normalize to one markdown file per session, index into SQLite, and view token usage in a local web UI. Zero npm dependencies.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "sync": "node src/cli.js sync",
+    "serve": "node src/cli.js serve",
+    "stats": "node src/cli.js stats --by day,model",
+    "rebuild-usage": "node src/cli.js rebuild-usage",
+    "test": "node --test"
+  }
+}
